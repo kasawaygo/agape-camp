@@ -63,6 +63,7 @@ function install() {
     let state=ss.getSheetByName(t.state);if(!state){state=ss.insertSheet(t.state);state.appendRow(['ID','Последнее согласованное состояние']);state.hideSheet();}
     if(!ss.getSheetByName('История')){ss.insertSheet('История').appendRow(['Время','ID','Событие','Подробности']);}
     [sheet,state,ss.getSheetByName('История')].forEach(s=>{
+      if (s===sheet && typeof tresMainEnabled_ === 'function' && tresMainEnabled_(t)) return;
       let protection=s.getProtections(SpreadsheetApp.ProtectionType.SHEET).find(p=>p.getDescription()==='AGAPE sync');
       if(!protection)protection=s.protect().setDescription('AGAPE sync');
       const owner=Session.getEffectiveUser();protection.addEditor(owner);protection.removeEditors(protection.getEditors().filter(u=>u.getEmail()!==owner.getEmail()));if(protection.canDomainEdit())protection.setDomainEdit(false);
@@ -91,7 +92,7 @@ function captureEdit(e){
  const lock=LockService.getScriptLock();if(!lock.tryLock(25000))return;
  try{
   const sheet=e.range.getSheet(), st=state_(e.source,t);
-  if(single && st.map[eventId]) {
+  if(single && st.map[eventId] && !(typeof tresMainEnabled_ === 'function' && tresMainEnabled_(t))) {
    const snapshot=api_(t.kind);if(snapshot.status!==200)return;
    const f=snapshot.body.fields[e.range.getColumn()-1];
    if(f && f.editable){
@@ -118,14 +119,20 @@ function reconcile_(t){
  const ss=SpreadsheetApp.openById(t.id),sheet=ss.getSheetByName(t.sheet),fields=response.body.fields,st=state_(ss,t),statusCol=fields.length+1;
  const headers=sheet.getRange(1,1,1,statusCol).getDisplayValues()[0];if(!eq_(headers,[...fields.map(f=>f.label),'Синхронизация']))throw new Error('Заголовки изменены. Восстанови их перед обновлением');
  const rows=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,statusCol).getDisplayValues():[];
+ const mainRows = typeof tresMainEnabled_ === 'function' && tresMainEnabled_(t);
+ if (mainRows) response.body.rows = applyTresMainRowDeletes_(ss, sheet, rows, st, response.body.rows);
  const indexes={};rows.forEach((r,i)=>{if(!r.some(v=>v!==''))return;if(!r[0])throw new Error('Строка без ID: восстанови удалённый ID');if(indexes[r[0]])throw new Error('Повторяется ID');indexes[r[0]]=i+2;});
  const remoteIds=new Set(response.body.rows.map(r=>r.id));
  for(let remote of response.body.rows.filter(r=>!t.role||(r.role||r.form_type)===t.role)){
   const id=remote.id;let row=indexes[id];
-  if(!row){row=sheet.getLastRow()+1;if(row>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),100);sheet.getRange(row,1,1,statusCol).setNumberFormat('@').setValues([[...fields.map(f=>text_(display_(f,remote[f.key]))),'Сохранено']]);saveState_(st,id,{base:remote,blocked:false});continue;}
+  if(!row){row=sheet.getLastRow()+1;if(row>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),mainRows?1:100);sheet.getRange(row,1,1,statusCol).setNumberFormat('@').setValues([[...fields.map(f=>text_(display_(f,remote[f.key]))),'Сохранено']]);saveState_(st,id,{base:remote,blocked:false});if(mainRows) registerTresMainRow_(ss,sheet,row,id);continue;}
   const rec=st.map[id];if(!rec){status_(sheet,row,statusCol,'Нет исходной версии — нужна проверка');continue;}
   if(rec.data.blocked)continue;
+  if (!rec.data.pending && rows[row-2]?.[statusCol-1] === 'Сохранено' &&
+      fields.every((f,i)=>rows[row-2][i]===display_(f,remote[f.key]) &&
+        display_(f,rec.data.base[f.key])===display_(f,remote[f.key]))) continue;
   let snapshot=sheet.getRange(row,1,1,fields.length).getDisplayValues()[0],changes={},base=rec.data.base;
+  if(snapshot[0]!==id)throw new Error('Строки переместились во время обновления; повторим позже');
   try{fields.forEach((f,i)=>{if(f.editable&&snapshot[i]!==display_(f,base[f.key]))changes[f.key]=parse_(f,snapshot[i]);});}
   catch(e){status_(sheet,row,statusCol,e.message);continue;}
   if(Object.keys(changes).length){
@@ -150,7 +157,10 @@ function reconcile_(t){
   rec.data.base=remote;saveState_(st,id,rec.data);status_(sheet,row,statusCol,pending?'Есть новые правки — ожидают отправки':'Сохранено');
  }
  Object.keys(indexes).filter(id=>!remoteIds.has(id)).forEach(id=>{
-  const row=indexes[id],name=sheet.getRange(row,2),old=name.getDisplayValue();
+  const row=indexes[id];
+  if(rows[row-2]?.[statusCol-1] === 'УДАЛЕНА В АДМИНКЕ — архивная копия' && rows[row-2][1].startsWith('🗑 УДАЛЕНА — '))return;
+  if(sheet.getRange(row,1).getDisplayValue()!==id)return;
+  const name=sheet.getRange(row,2),old=name.getDisplayValue();
   if(!old.startsWith('🗑 УДАЛЕНА — '))name.setValue(text_('🗑 УДАЛЕНА — '+old));
   sheet.getRange(row,1,1,statusCol).setBackground('#fce4e4').setFontColor('#9c2020');
   name.setFontWeight('bold').setNote('Анкета удалена из админки. Это архивная копия, она не восстановится на сайте.');
