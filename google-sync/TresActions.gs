@@ -49,7 +49,7 @@ function installTresActions() {
 }
 
 function processTresActions() {
-  const lock = LockService.getScriptLock();
+  const lock = LockService.getUserLock();
   if (!lock.tryLock(1500)) return;
   try { runTresActions_(); } finally { lock.releaseLock(); }
 }
