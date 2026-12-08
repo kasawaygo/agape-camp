@@ -388,6 +388,10 @@ func registerSheetsSync(mux *http.ServeMux, pool *pgxpool.Pool) {
 			writeJSON(w, 200, map[string]any{"fields": schema.Fields, "rows": items})
 		case http.MethodPost:
 			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+			if operation := r.URL.Query().Get("operation"); operation != "" {
+				handleTresSheetAction(ctx, w, r, pool, kind, operation)
+				return
+			}
 			var edit syncEdit
 			d := json.NewDecoder(r.Body)
 			d.DisallowUnknownFields()

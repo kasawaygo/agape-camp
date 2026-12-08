@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/xuri/excelize/v2"
 )
@@ -126,6 +127,15 @@ func validateTresDiasRegistration(r *TresDiasRegistration, requireTransport bool
 	return ""
 }
 
+// Both the public form and the Google Sheets import use the same insert.
+func insertTresDiasRegistration(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, reg TresDiasRegistration) (string, error) {
+	var id string
+	err := db.QueryRow(ctx, `INSERT INTO public.tres_dias_registrations (form_type,name,birth_date,city,phone,telegram,church,attended_before,clothing_size,departments,previous_departments,read_roe,has_allergies,allergy_details,allergy_consent,personal_data_consent,needs_transport,close_ones_participating) VALUES ($1,$2,NULLIF($3,'')::date,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),$13,NULLIF($14,''),$15,$16,$17,$18) RETURNING id::text`, reg.FormType, reg.Name, reg.BirthDate, reg.City, reg.Phone, reg.Telegram, reg.Church, reg.AttendedBefore, reg.ClothingSize, reg.Departments, reg.PreviousDepartments, reg.ReadRoe, reg.HasAllergies, reg.AllergyDetails, *reg.PersonalDataConsent, *reg.PersonalDataConsent, reg.NeedsTransport, reg.CloseOnesParticipating).Scan(&id)
+	return id, err
+}
+
 func registerTresDiasRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 	mux.HandleFunc("/tres-dias", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/tres-dias/", http.StatusSeeOther)
@@ -178,7 +188,7 @@ func registerTresDiasRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Укажи Telegram username начиная с @."})
 			return
 		}
-		_, err := pool.Exec(r.Context(), `INSERT INTO public.tres_dias_registrations (form_type,name,birth_date,city,phone,telegram,church,attended_before,clothing_size,departments,previous_departments,read_roe,has_allergies,allergy_details,allergy_consent,personal_data_consent,needs_transport,close_ones_participating) VALUES ($1,$2,NULLIF($3,'')::date,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),$13,NULLIF($14,''),$15,$16,$17,$18)`, reg.FormType, reg.Name, reg.BirthDate, reg.City, reg.Phone, reg.Telegram, reg.Church, reg.AttendedBefore, reg.ClothingSize, reg.Departments, reg.PreviousDepartments, reg.ReadRoe, reg.HasAllergies, reg.AllergyDetails, *reg.PersonalDataConsent, *reg.PersonalDataConsent, reg.NeedsTransport, reg.CloseOnesParticipating)
+		_, err := insertTresDiasRegistration(r.Context(), pool, reg)
 		if err != nil {
 			log.Printf("TRES DIAS registration insert failed: %v", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "Не удалось сохранить анкету. Попробуй ещё раз."})
