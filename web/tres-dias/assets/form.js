@@ -104,6 +104,8 @@ document.querySelectorAll('[data-form]').forEach(form => {
             phone: data.get('phone'),
             telegram: tgNone?.checked ? `Нет Telegram; Связь: ${(data.get('alternateContact') || '').trim()}` : data.get('telegram'),
             church: data.get('church'),
+            recommenderName: data.get('recommenderName') || '',
+            recommenderPhone: data.get('recommenderPhone') || '',
             clothingSize: data.get('clothingSize'),
             needsTransport: data.has('needsTransport') ? data.get('needsTransport') === 'true' : null,
             closeOnesParticipating: data.has('closeOnesParticipating') ? data.get('closeOnesParticipating') === 'true' : null,

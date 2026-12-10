@@ -24,6 +24,8 @@ type TresDiasRegistration struct {
 	City                   string         `json:"city"`
 	Phone                  string         `json:"phone"`
 	Telegram               string         `json:"telegram"`
+	RecommenderName        string         `json:"recommenderName"`
+	RecommenderPhone       string         `json:"recommenderPhone"`
 	Church                 string         `json:"church"`
 	AttendedBefore         *bool          `json:"attendedBefore"`
 	ClothingSize           string         `json:"clothingSize"`
@@ -44,7 +46,9 @@ func ensureTresDiasTransportColumn(ctx context.Context, pool *pgxpool.Pool) erro
 	_, err := pool.Exec(ctx, `ALTER TABLE public.tres_dias_registrations
 		ADD COLUMN IF NOT EXISTS needs_transport boolean,
 		ADD COLUMN IF NOT EXISTS personal_data_consent boolean,
-		ADD COLUMN IF NOT EXISTS close_ones_participating boolean`)
+		ADD COLUMN IF NOT EXISTS close_ones_participating boolean,
+        ADD COLUMN IF NOT EXISTS recommender_name text NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS recommender_phone text NOT NULL DEFAULT ''`)
 	return err
 }
 
@@ -56,6 +60,14 @@ func validateTresDiasRegistration(r *TresDiasRegistration, requireTransport bool
 	r.Phone = strings.TrimSpace(r.Phone)
 	r.Telegram = strings.TrimSpace(r.Telegram)
 	r.Church = strings.TrimSpace(r.Church)
+	r.RecommenderName = strings.TrimSpace(r.RecommenderName)
+	r.RecommenderPhone = strings.TrimSpace(r.RecommenderPhone)
+	if utf8.RuneCountInString(r.RecommenderName) > 120 || len(r.RecommenderPhone) > 60 {
+		return "Проверь длину данных рекомендующего."
+	}
+	if r.RecommenderPhone != "" && !validPhone(r.RecommenderPhone) {
+		return "Проверь телефон рекомендующего."
+	}
 	r.ClothingSize = strings.ToUpper(strings.TrimSpace(r.ClothingSize))
 	r.AllergyDetails = strings.TrimSpace(r.AllergyDetails)
 	r.PreviousDepartments = strings.TrimSpace(r.PreviousDepartments)
@@ -132,7 +144,7 @@ func insertTresDiasRegistration(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, reg TresDiasRegistration) (string, error) {
 	var id string
-	err := db.QueryRow(ctx, `INSERT INTO public.tres_dias_registrations (form_type,name,birth_date,city,phone,telegram,church,attended_before,clothing_size,departments,previous_departments,read_roe,has_allergies,allergy_details,allergy_consent,personal_data_consent,needs_transport,close_ones_participating) VALUES ($1,$2,NULLIF($3,'')::date,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),$13,NULLIF($14,''),$15,$16,$17,$18) RETURNING id::text`, reg.FormType, reg.Name, reg.BirthDate, reg.City, reg.Phone, reg.Telegram, reg.Church, reg.AttendedBefore, reg.ClothingSize, reg.Departments, reg.PreviousDepartments, reg.ReadRoe, reg.HasAllergies, reg.AllergyDetails, *reg.PersonalDataConsent, *reg.PersonalDataConsent, reg.NeedsTransport, reg.CloseOnesParticipating).Scan(&id)
+	err := db.QueryRow(ctx, `INSERT INTO public.tres_dias_registrations (form_type,name,birth_date,city,phone,telegram,church,attended_before,clothing_size,departments,previous_departments,read_roe,has_allergies,allergy_details,allergy_consent,personal_data_consent,needs_transport,close_ones_participating,recommender_name,recommender_phone) VALUES ($1,$2,NULLIF($3,'')::date,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),$13,NULLIF($14,''),$15,$16,$17,$18,$19,$20) RETURNING id::text`, reg.FormType, reg.Name, reg.BirthDate, reg.City, reg.Phone, reg.Telegram, reg.Church, reg.AttendedBefore, reg.ClothingSize, reg.Departments, reg.PreviousDepartments, reg.ReadRoe, reg.HasAllergies, reg.AllergyDetails, *reg.PersonalDataConsent, *reg.PersonalDataConsent, reg.NeedsTransport, reg.CloseOnesParticipating, reg.RecommenderName, reg.RecommenderPhone).Scan(&id)
 	return id, err
 }
 
@@ -276,7 +288,7 @@ func registerTresDiasRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 		_ = book.SetSheetName("Sheet1", "TRES DIAS 2027")
 		_, _ = book.NewSheet("Участники")
 		_, _ = book.NewSheet("Служители")
-		headers := []any{"ID", "Анкета", "ФИО", "Дата рождения", "Город", "Телефон", "Telegram", "Церковь", "Раньше участвовал(а)", "Размер", "Департаменты", "Прошлое служение", "Рое", "Аллергии", "Подробности аллергии", "Согласие на обработку персональных данных", "Нужен транспорт", "Родственники/друзья/ячейка едут участниками", "Дата регистрации"}
+		headers := []any{"ID", "Анкета", "ФИО", "Дата рождения", "Город", "Телефон", "Telegram", "Церковь", "Раньше участвовал(а)", "Размер", "Департаменты", "Прошлое служение", "Рое", "Аллергии", "Подробности аллергии", "Согласие на обработку персональных данных", "Нужен транспорт", "Родственники/друзья/ячейка едут участниками", "Дата регистрации", "Кто порекомендовал", "Телефон рекомендующего"}
 		for _, sheet := range []string{"TRES DIAS 2027", "Участники", "Служители"} {
 			for col, value := range headers {
 				cell, _ := excelize.CoordinatesToCellName(col+1, 1)
@@ -327,7 +339,7 @@ func registerTresDiasRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 					closeOnes = "Да"
 				}
 			}
-			data := []any{item.ID, tresDiasLabel(item.FormType), item.Name, dateText, item.City, item.Phone, item.Telegram, item.Church, attended, item.ClothingSize, strings.Join(item.Departments, ", "), item.PreviousDepartments, item.ReadRoe, allergies, item.AllergyDetails, consent, transport, closeOnes, item.CreatedAt.Format("02.01.2006 15:04")}
+			data := []any{item.ID, tresDiasLabel(item.FormType), item.Name, dateText, item.City, item.Phone, item.Telegram, item.Church, attended, item.ClothingSize, strings.Join(item.Departments, ", "), item.PreviousDepartments, item.ReadRoe, allergies, item.AllergyDetails, consent, transport, closeOnes, item.CreatedAt.Format("02.01.2006 15:04"), item.RecommenderName, item.RecommenderPhone}
 			individualSheet := "Участники"
 			if item.FormType == "servant" {
 				individualSheet = "Служители"
@@ -369,7 +381,7 @@ func isAgapeAdmin(r *http.Request) bool {
 }
 
 func listTresDiasRegistrations(ctx context.Context, pool *pgxpool.Pool) ([]TresDiasRegistration, error) {
-	rows, err := pool.Query(ctx, `SELECT id::text,form_type,name,COALESCE(birth_date::text,''),city,phone,COALESCE(telegram,''),church,attended_before,clothing_size,departments,COALESCE(previous_departments,''),COALESCE(read_roe,''),has_allergies,COALESCE(allergy_details,''),personal_data_consent,needs_transport,close_ones_participating,created_at FROM public.tres_dias_registrations ORDER BY created_at DESC`)
+	rows, err := pool.Query(ctx, `SELECT id::text,form_type,name,COALESCE(birth_date::text,''),city,phone,COALESCE(telegram,''),church,attended_before,clothing_size,departments,COALESCE(previous_departments,''),COALESCE(read_roe,''),has_allergies,COALESCE(allergy_details,''),personal_data_consent,needs_transport,close_ones_participating,recommender_name,recommender_phone,created_at FROM public.tres_dias_registrations ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +389,7 @@ func listTresDiasRegistrations(ctx context.Context, pool *pgxpool.Pool) ([]TresD
 	items := make([]TresDiasRegistration, 0)
 	for rows.Next() {
 		var item TresDiasRegistration
-		if err := rows.Scan(&item.ID, &item.FormType, &item.Name, &item.BirthDate, &item.City, &item.Phone, &item.Telegram, &item.Church, &item.AttendedBefore, &item.ClothingSize, &item.Departments, &item.PreviousDepartments, &item.ReadRoe, &item.HasAllergies, &item.AllergyDetails, &item.PersonalDataConsent, &item.NeedsTransport, &item.CloseOnesParticipating, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.FormType, &item.Name, &item.BirthDate, &item.City, &item.Phone, &item.Telegram, &item.Church, &item.AttendedBefore, &item.ClothingSize, &item.Departments, &item.PreviousDepartments, &item.ReadRoe, &item.HasAllergies, &item.AllergyDetails, &item.PersonalDataConsent, &item.NeedsTransport, &item.CloseOnesParticipating, &item.RecommenderName, &item.RecommenderPhone, &item.CreatedAt); err != nil {
 			return nil, err
 		}
 		if item.Departments == nil {

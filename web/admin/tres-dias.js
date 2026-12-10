@@ -125,6 +125,7 @@ function showDetails(item) {
         ["ФИО", item.name], ["Тип анкеты", item.formType === "servant" ? "Служитель" : "Участник"],
         ["Дата рождения", displayBirthDate(item.birthDate)], ["Город", item.city], ["Телефон", item.phone], ["Telegram", item.telegram],
         ["Церковь", item.church],
+        ["Кто порекомендовал", item.recommenderName], ["Телефон рекомендующего", item.recommenderPhone],
         ...(item.attendedBefore == null ? [] : [["Раньше участвовал(а)", item.attendedBefore ? "Да" : "Нет"]]),
         ["Размер одежды", item.clothingSize],
         ...(item.formType === "servant" ? [["Нужен транспорт", item.needsTransport == null ? "Не указано" : item.needsTransport ? "Да" : "Нет"]] : []),
@@ -160,6 +161,8 @@ function showEditor(item) {
             <label class="edit-field"><span>Телефон *</span><input name="phone" type="tel" required></label>
             <label class="edit-field"><span>Telegram</span><input name="telegram" type="text" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="6" maxlength="33" pattern="@[A-Za-z][A-Za-z0-9_]{4,31}" title="Укажи Telegram username начиная с @"></label><label class="edit-field"><input type="checkbox" name="noTelegram"> У меня нет Telegram</label><label class="edit-field alternate-contact" hidden><span>Другой способ связи *</span><input name="alternateContact" maxlength="160" placeholder="WhatsApp или KakaoTalk" disabled></label>
             <label class="edit-field"><span>Церковь *</span><input name="church" maxlength="160" required></label>
+            <label class="edit-field"><span>Кто порекомендовал</span><input name="recommenderName" maxlength="120"></label>
+            <label class="edit-field"><span>Телефон рекомендующего</span><input name="recommenderPhone" type="tel" maxlength="60"></label>
             <label class="edit-field"><span>Размер одежды *</span><select name="clothingSize" required><option value="">Выбрать</option>${["S","M","L","XL","2XL","3XL","4XL","5XL"].map(size => `<option value="${size}">${size}</option>`).join("")}</select></label>
             <fieldset class="edit-field" ${item.formType === "servant" ? "" : "hidden"}><legend>Департаменты *</legend><small>Можно выбрать от 1 до ${departmentChoices.length}.</small><div class="edit-check-grid">${departmentHtml}</div><p class="inline-error" id="editDepartmentError" hidden>Выбери от 1 до ${departmentChoices.length} департаментов.</p></fieldset>
             <label class="edit-field" ${item.formType === "servant" ? "" : "hidden"}><span>Предыдущее служение *</span><textarea name="previousDepartments" rows="3" maxlength="1200"></textarea></label>
@@ -174,6 +177,8 @@ function showEditor(item) {
     form.elements.name.value = item.name || "";
     form.elements.birthDate.value = inputBirthDate(item.birthDate);
     form.elements.city.value = item.city || "";
+    form.elements.recommenderName.value = item.recommenderName || "";
+    form.elements.recommenderPhone.value = item.recommenderPhone || "";
     form.elements.phone.value = item.phone || "";
     form.elements.telegram.value = item.telegram?.startsWith("Нет Telegram") ? "" : (item.telegram || "");
     const tgNone = form.querySelector('[name="noTelegram"]');
@@ -231,6 +236,7 @@ async function saveEdit(event, item, form) {
         name: data.get("name"),
         birthDate: (data.get("birthDate") || "").trim(),
         city: data.get("city"), phone: data.get("phone"), telegram: data.has("noTelegram") ? `Нет Telegram; Связь: ${(data.get("alternateContact") || "").trim()}` : data.get("telegram"), church: data.get("church"),
+        recommenderName: data.get("recommenderName") || "", recommenderPhone: data.get("recommenderPhone") || "",
         attendedBefore: item.attendedBefore,
         clothingSize: data.get("clothingSize"), departments,
         needsTransport: data.has("needsTransport") ? data.get("needsTransport") === "true" : null,

@@ -47,6 +47,7 @@ var syncSchemas = map[string]syncSchema{
 		{"departments", "Департаменты", "list", true}, {"previous_departments", "Служили ранее", "text", true}, {"read_roe", "Рое", "text", true},
 		{"has_allergies", "Есть аллергии", "bool", true}, {"allergy_details", "Подробности аллергий", "text", true},
 		{"needs_transport", "Нужен транспорт", "bool", true}, {"close_ones_participating", "Едут близкие", "bool", true},
+		{"recommender_name", "Кто порекомендовал", "text", true}, {"recommender_phone", "Телефон рекомендующего", "text", true},
 		{"personal_data_consent", "Согласие на обработку данных", "bool", false}, {"created_at", "Дата заявки", "text", false},
 	}},
 }
@@ -177,7 +178,7 @@ func mergeSync(schema syncSchema, current map[string]any, edit syncEdit) (map[st
 // Reuse the same validation as the public forms, without collecting consent
 // again or allowing editors to manufacture a participant's consent.
 func validateSync(kind string, row map[string]any) error {
-	mapping := map[string]string{"birth_date": "birthDate", "parent_phone": "parentPhone", "other_allergy": "otherAllergy", "allergy_consent": "allergyConsent", "service_areas": "serviceAreas", "other_service": "otherService", "form_type": "formType", "clothing_size": "clothingSize", "previous_departments": "previousDepartments", "read_roe": "readRoe", "has_allergies": "hasAllergies", "allergy_details": "allergyDetails", "personal_data_consent": "personalDataConsent", "needs_transport": "needsTransport", "close_ones_participating": "closeOnesParticipating"}
+	mapping := map[string]string{"birth_date": "birthDate", "parent_phone": "parentPhone", "other_allergy": "otherAllergy", "allergy_consent": "allergyConsent", "service_areas": "serviceAreas", "other_service": "otherService", "form_type": "formType", "clothing_size": "clothingSize", "previous_departments": "previousDepartments", "read_roe": "readRoe", "has_allergies": "hasAllergies", "allergy_details": "allergyDetails", "personal_data_consent": "personalDataConsent", "needs_transport": "needsTransport", "close_ones_participating": "closeOnesParticipating", "recommender_name": "recommenderName", "recommender_phone": "recommenderPhone"}
 	payload := map[string]any{}
 	for k, v := range row {
 		if dst, ok := mapping[k]; ok {
@@ -308,7 +309,7 @@ func applySyncEdit(ctx context.Context, pool *pgxpool.Pool, kind string, edit sy
 	return merged, nil, nil
 }
 
-var syncJSONNames = map[string]string{"birth_date": "birthDate", "parent_phone": "parentPhone", "other_allergy": "otherAllergy", "allergy_consent": "allergyConsent", "service_areas": "serviceAreas", "other_service": "otherService", "form_type": "formType", "clothing_size": "clothingSize", "previous_departments": "previousDepartments", "read_roe": "readRoe", "has_allergies": "hasAllergies", "allergy_details": "allergyDetails", "personal_data_consent": "personalDataConsent", "needs_transport": "needsTransport", "close_ones_participating": "closeOnesParticipating"}
+var syncJSONNames = map[string]string{"birth_date": "birthDate", "parent_phone": "parentPhone", "other_allergy": "otherAllergy", "allergy_consent": "allergyConsent", "service_areas": "serviceAreas", "other_service": "otherService", "form_type": "formType", "clothing_size": "clothingSize", "previous_departments": "previousDepartments", "read_roe": "readRoe", "has_allergies": "hasAllergies", "allergy_details": "allergyDetails", "personal_data_consent": "personalDataConsent", "needs_transport": "needsTransport", "close_ones_participating": "closeOnesParticipating", "recommender_name": "recommenderName", "recommender_phone": "recommenderPhone"}
 
 func adminSyncEdit(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, kind, id string, base map[string]any, proposed any) {
 	if base == nil {
