@@ -76,9 +76,24 @@ function install() {
   [...new Set(targets_().map(t=>t.id))].forEach(id=>ScriptApp.newTrigger('captureEdit').forSpreadsheet(id).onEdit().create());
   syncAll();
 }
-function syncAll(){
- const lock=LockService.getScriptLock();if(!lock.tryLock(1000))return;
- try {targets_().forEach(t=>{try{reconcile_(t);}catch(e){const ss=SpreadsheetApp.openById(t.id);ss.getSheetByName('Инструкция').getRange('B2').setValue('Ошибка синхронизации: '+e.message);}});}finally{lock.releaseLock();}
+function syncAll() {
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(1000))return;
+ const errorsByBook=new Map();
+ try {
+  for(const target of targets_()) {
+   try { reconcile_(target); }
+   catch(error) {
+    const messages=errorsByBook.get(target.id)||[];
+    messages.push(target.sheet+': '+error.message);
+    errorsByBook.set(target.id,messages);
+   }
+  }
+  for(const [id,messages] of errorsByBook) {
+   SpreadsheetApp.openById(id).getSheetByName('Инструкция').getRange('B2')
+    .setValue('Требует внимания: '+messages.join(' | '));
+  }
+ } finally { lock.releaseLock(); }
 }
 function captureEdit(e){
  if(!e || e.range.getRow()===1)return;
