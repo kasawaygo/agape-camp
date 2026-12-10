@@ -26,6 +26,7 @@ function tresWorkspaceLedger_(ss,t) {
 function tresWorkspaceSnapshot_(layout, sheet, ids) {
   const values=[['ID',sheet.getMaxRows()], ...ids.map(id=>[id,''])];
   const size=Math.max(values.length,layout.sheet.getLastRow());
+  if(size>layout.sheet.getMaxRows())layout.sheet.insertRowsAfter(layout.sheet.getMaxRows(),size-layout.sheet.getMaxRows());
   layout.sheet.getRange(1,1,size,2).setValues(Array.from({length:size},(_,i)=>values[i]||['','']));
 }
 
@@ -184,9 +185,9 @@ function copyTresWorkspaceExtras_(ss,source,row,registration,fields) {
   }
   for(const {h,i} of extras){
     let col=targetHeaders.indexOf(h);
-    if(col<0) { col=targetHeaders.length; targetHeaders.push(h); target.getRange(1,col+1).setValue(h); }
+    if(col<0) { col=targetHeaders.length; targetHeaders.push(h); if(col>=target.getMaxColumns())target.insertColumnAfter(target.getMaxColumns()); target.getRange(1,col+1).setValue(h); }
     const cell=target.getRange(destination,col+1);
-    if(cell.isBlank()) cell.setValue(values[i]);
+    if(cell.isBlank()) source.getRange(row,i+1).copyTo(cell);
     else if(!eq_(cell.getValue(),values[i]))journal_(ss,registration.id,'Дополнительные сведения при переносе',{column:h,value:values[i]});
   }
 }
