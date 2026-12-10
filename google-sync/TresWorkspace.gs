@@ -178,10 +178,18 @@ function copyTresWorkspaceExtras_(ss,source,row,registration,fields) {
   let destination=ids.indexOf(registration.id)+2;
   if(destination<2) {
     destination=target.getLastRow()+1;
-    if(destination>target.getMaxRows())target.insertRowsAfter(target.getMaxRows(),1);
+    const grew=destination>target.getMaxRows();
+    if(grew)target.insertRowsAfter(target.getMaxRows(),1);
     for(const f of fields)target.getRange(destination,targetHeaders.indexOf(f.label)+1).setValue(text_(display_(f,registration[f.key])));
     const t=targets_().find(t=>t.sheet===target.getName()&&t.kind==='tres');
     saveState_(state_(ss,t),registration.id,{base:registration,blocked:false});
+    const layout=tresWorkspaceLedger_(ss,t);
+    if(!layout.ids.includes(registration.id)) {
+      const expected=[...layout.ids,registration.id];
+      const cells=[['ID',layout.grid+(grew?1:0)],...expected.map(id=>[id,''])];
+      if(cells.length>layout.sheet.getMaxRows())layout.sheet.insertRowsAfter(layout.sheet.getMaxRows(),cells.length-layout.sheet.getMaxRows());
+      layout.sheet.getRange(1,1,cells.length,2).setValues(cells);
+    }
   }
   for(const {h,i} of extras){
     let col=targetHeaders.indexOf(h);
