@@ -82,6 +82,7 @@ function syncAll(){
 }
 function captureEdit(e){
  if(!e || e.range.getRow()===1)return;
+ if(e.source.getId()===config_().TRES_SHEET_ID && typeof tresWorkspaceEnabled_==='function' && tresWorkspaceEnabled_())return;
  const t=targets_().find(x=>x.id===e.source.getId()&&x.sheet===e.range.getSheet().getName());if(!t)return;
  // Preserve the event payload even if reconciliation is busy. Google's edit
  // event supplies old/new values only for a single-cell edit.
@@ -115,6 +116,7 @@ function captureEdit(e){
  } finally{lock.releaseLock();}
 }
 function reconcile_(t){
+ if(t.kind==='tres' && typeof tresWorkspaceEnabled_==='function' && tresWorkspaceEnabled_())return reconcileTresWorkspace_(t);
  const response=api_(t.kind);if(response.status!==200)throw new Error('Сервер ответил '+response.status);
  const ss=SpreadsheetApp.openById(t.id),sheet=ss.getSheetByName(t.sheet),fields=response.body.fields,st=state_(ss,t),statusCol=fields.length+1;
  const headers=sheet.getRange(1,1,1,statusCol).getDisplayValues()[0];if(!eq_(headers,[...fields.map(f=>f.label),'Синхронизация']))throw new Error('Заголовки изменены. Восстанови их перед обновлением');

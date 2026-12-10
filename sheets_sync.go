@@ -41,7 +41,7 @@ var syncSchemas = map[string]syncSchema{
 		{"allergy_consent", "Согласие на сведения об аллергии", "bool", false}, {"created_at", "Дата заявки", "text", false},
 	}},
 	"tres": {"tres_dias_registrations", []syncField{
-		{"id", "ID", "text", false}, {"name", "ФИО", "text", true}, {"form_type", "Анкета", "role", false},
+		{"id", "ID", "text", false}, {"name", "ФИО", "text", true}, {"form_type", "Анкета", "role", true},
 		{"birth_date", "Дата рождения", "date", true}, {"city", "Город", "text", true}, {"phone", "Телефон", "text", true},
 		{"telegram", "Telegram", "text", true}, {"church", "Церковь", "text", true}, {"clothing_size", "Размер одежды", "text", true},
 		{"departments", "Департаменты", "list", true}, {"previous_departments", "Служили ранее", "text", true}, {"read_roe", "Рое", "text", true},
@@ -203,6 +203,19 @@ func validateSync(kind string, row map[string]any) error {
 		reg.BirthDate = strings.ReplaceAll(reg.BirthDate, "-", ".")
 		yes := true
 		reg.PersonalDataConsent = &yes
+		// An administrator may transfer a participant before collecting
+		// servant-only answers. Validate supplied answers without inventing data.
+		if reg.FormType == "servant" {
+			if len(reg.Departments) == 0 {
+				reg.Departments = []string{"Administration"}
+			}
+			if reg.PreviousDepartments == "" {
+				reg.PreviousDepartments = "validation only"
+			}
+			if reg.ReadRoe == "" {
+				reg.ReadRoe = "validation only"
+			}
+		}
 		if msg := validateTresDiasRegistration(&reg, false); msg != "" {
 			return errors.New(msg)
 		}
